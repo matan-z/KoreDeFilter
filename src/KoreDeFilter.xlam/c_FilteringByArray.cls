@@ -110,8 +110,12 @@ Function DelDupe(arr() As String) As Variant
                 j = j + 1
             End If
         End If
-        f_FilterTool.TextBox1.Value = buf
     Next
+    '重複を除いた結果を、テキストボックスに 1 回だけ書き込む
+    '（ループの中で毎回書き込むと、そのたびに TextBox1_Change が動いて Sheet1 にも書き込まれていた）
+    If UBound(delDupeArr) >= 0 Then
+        f_FilterTool.TextBox1.Value = buf
+    End If
     DelDupe = delDupeArr
 End Function
 

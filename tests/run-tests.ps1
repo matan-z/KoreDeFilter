@@ -38,6 +38,7 @@ function Get-CodeBody([string]$text) {
 $harness = @'
 Option Explicit
 Public LastMsg As String
+Public TextBoxWrites As Long   'DelDupe がテキストボックスに書き込んだ回数（問題 9）
 Public Sub TestMsgBox(Optional p, Optional b, Optional t, Optional u)
     LastMsg = LastMsg & "[Msg] " & p & " "
 End Sub
@@ -61,6 +62,35 @@ Public Sub ShowAll()
     On Error Resume Next
     ActiveSheet.ShowAllData
 End Sub
+'DelDupe がテキストボックスに書き込む回数と、最後に入る内容を確かめる（問題 9）
+Public Sub CountTextBoxWrite(ByVal v As String)
+    TextBoxWrites = TextBoxWrites + 1
+    f_FilterTool.TextBox1.Value = v
+End Sub
+Public Function CheckTextBoxWrites() As String
+    On Error GoTo NG
+    Dim arr(4) As String
+    arr(0) = "りんご": arr(1) = "みかん": arr(2) = "りんご": arr(3) = "": arr(4) = "ぶどう"
+    Dim c As c_FilteringByArray: Set c = New c_FilteringByArray
+    f_FilterTool.TextBox1.Value = "（前の内容）"
+    TextBoxWrites = 0
+    c.DelDupe arr
+    Dim expected As String
+    expected = "りんご" & vbLf & "みかん" & vbLf & "ぶどう"
+    '複数行のテキストボックスは、改行を vbCrLf にして保持するので、vbCr を除いて比べる
+    Dim actual As String
+    actual = Replace(f_FilterTool.TextBox1.Value, vbCr, "")
+    If actual <> expected Then
+        CheckTextBoxWrites = "NG 内容が違う: " & Replace(actual, vbLf, "/")
+    ElseIf TextBoxWrites <> 1 Then
+        CheckTextBoxWrites = "NG 書き込み回数 " & TextBoxWrites & " 回（期待: 1 回）"
+    Else
+        CheckTextBoxWrites = "OK"
+    End If
+    Exit Function
+NG:
+    CheckTextBoxWrites = "NG " & Err.Number & ": " & Err.Description
+End Function
 '結果ファイルの書き出しを確かめる（日本語・記号・Shift-JIS にない文字が UTF-8 で正しく保存されるか）
 Public Function CheckWriteFile() As String
     On Error GoTo NG
@@ -165,6 +195,8 @@ try {
         $code = [regex]::Replace($code, '(?m)^(\s*)WSH\.Popup\b', '$1zz_Test.TestMsgBox')
         # メモ帳への出力は、内容をログに残すだけにする（メモ帳は開かない）
         $code = [regex]::Replace($code, '(?m)^(\s*)ShowResultInNotepad (\w+)', '$1zz_Test.TestNotepad $2')
+        # DelDupe からテキストボックスへの書き込みを数える（問題 9）
+        $code = [regex]::Replace($code, '(?m)^(\s*)f_FilterTool\.TextBox1\.Value = buf\s*$', '$1zz_Test.CountTextBoxWrite buf')
         # 修正前（-Original）のクリップボード＋SendKeys 方式も、同じくログに残すだけにする
         $code = [regex]::Replace($code, '(?m)^(\s*)myDo\.SetText (\w+)', '$1zz_Test.TestNotepad $2')
         $code = [regex]::Replace($code, '(?m)^(\s*)(myDo\.PutInClipboard|ret = Shell\(|AppActivate|CreateObject\("Wscript\.Shell"\)\.SendKeys).*$', '$1'' (test) $2')
@@ -203,6 +235,15 @@ try {
                 Write-Host ("       表示: {0}（期待: {1}）" -f ($visible -join ','), $test.Visible)
             }
         }
+    }
+
+    # 問題 9: テキストボックスへの書き込み回数（-Cases 指定時は、textbox-writes を含むときだけ）
+    if (-not $Cases -or $Cases -contains 'textbox-writes') {
+        $res = $xl.Run("'KoreDeFilter.xlam'!zz_Test.CheckTextBoxWrites")
+        $ok = $res -eq 'OK'
+        if ($ok) { $pass++ } else { $fail++ }
+        Write-Host ("{0} [textbox-writes] 重複除去の結果を、テキストボックスに 1 回だけ書き込むか" -f $(if ($ok) { 'PASS' } else { 'FAIL' })) -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
+        if (-not $ok) { Write-Host "       $res" }
     }
 
     # 問題 7: 結果ファイルの書き出し（-Cases 指定時は、write-file を含むときだけ）
