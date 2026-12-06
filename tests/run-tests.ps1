@@ -38,52 +38,57 @@ function Get-CodeBody([string]$text) {
 $harness = @'
 Option Explicit
 Public LastMsg As String
-Public TextBoxWrites As Long   'DelDupe がテキストボックスに書き込んだ回数（問題 9）
 Public Sub TestMsgBox(Optional p, Optional b, Optional t, Optional u)
     LastMsg = LastMsg & "[Msg] " & p & " "
 End Sub
 Public Sub TestNotepad(ByVal s As String)
     LastMsg = LastMsg & "[メモ帳] " & Replace(Replace(s, vbCrLf, "|"), vbTab, " ") & " "
 End Sub
+Public Sub TestResult(ByVal s As String)
+    f_FilterTool.DisplayResult s
+    LastMsg = LastMsg & "[結果] " & Replace(Replace(s, vbCrLf, "|"), vbTab, " ") & " "
+End Sub
+Public Sub SetNotepadMode(ByVal enabled As Boolean)
+    f_FilterTool.Controls("chkOpenNotepad").Value = enabled
+End Sub
 Public Function RunCase() As String
     LastMsg = ""
     On Error Resume Next
-    m_FilteringByArray.KoreDeFilter ""
+    m_FilteringByArray.KoreDeFilter f_FilterTool.TextBox1.Value
     If Err.Number <> 0 Then
         RunCase = "ERR " & Err.Number & ": " & Err.Description & " " & LastMsg
     Else
         RunCase = LastMsg
     End If
 End Function
-Public Sub SetText(ByVal v As String)
+Public Function SetText(ByVal v As String) As String
+    On Error GoTo Failed
     f_FilterTool.TextBox1.Value = v
-End Sub
+    SetText = "OK"
+    Exit Function
+Failed:
+    SetText = "ERR " & Err.Number & ": " & Err.Description
+End Function
 Public Sub ShowAll()
     On Error Resume Next
     ActiveSheet.ShowAllData
 End Sub
-'DelDupe がテキストボックスに書き込む回数と、最後に入る内容を確かめる（問題 9）
-Public Sub CountTextBoxWrite(ByVal v As String)
-    TextBoxWrites = TextBoxWrites + 1
-    f_FilterTool.TextBox1.Value = v
-End Sub
+' 入力の整形結果と、フォームを変更しないことを確かめる。
 Public Function CheckTextBoxWrites() As String
     On Error GoTo NG
-    Dim arr(4) As String
-    arr(0) = "りんご": arr(1) = "みかん": arr(2) = "りんご": arr(3) = "": arr(4) = "ぶどう"
-    Dim c As c_FilteringByArray: Set c = New c_FilteringByArray
+    Dim c As Object: Set c = New c_FilteringByArray
     f_FilterTool.TextBox1.Value = "（前の内容）"
-    TextBoxWrites = 0
-    c.DelDupe arr
+    Dim values As Variant
+    values = c.NormalizeValues("りんご" & vbLf & "みかん" & vbLf & "りんご" & vbLf & vbLf & "ぶどう")
     Dim expected As String
     expected = "りんご" & vbLf & "みかん" & vbLf & "ぶどう"
     '複数行のテキストボックスは、改行を vbCrLf にして保持するので、vbCr を除いて比べる
     Dim actual As String
-    actual = Replace(f_FilterTool.TextBox1.Value, vbCr, "")
+    actual = Join(values, vbLf)
     If actual <> expected Then
         CheckTextBoxWrites = "NG 内容が違う: " & Replace(actual, vbLf, "/")
-    ElseIf TextBoxWrites <> 1 Then
-        CheckTextBoxWrites = "NG 書き込み回数 " & TextBoxWrites & " 回（期待: 1 回）"
+    ElseIf f_FilterTool.TextBox1.Value <> "（前の内容）" Then
+        CheckTextBoxWrites = "NG 入力の整形がフォームを変更しました"
     Else
         CheckTextBoxWrites = "OK"
     End If
@@ -117,6 +122,7 @@ End Function
 # 実行結果のログを、比較しやすい形（all / none / empty / missing:… / error）にする
 function Get-Outcome([string]$log) {
     if ($log -match '^ERR ') { return 'error' }
+    if ($log -match '\[結果\] ない\|(.*?)\|\|') { return 'missing:' + ($matches[1] -replace '\|', ',') }
     if ($log -match '\[メモ帳\] ない\|(.*?)\|\|') { return 'missing:' + ($matches[1] -replace '\|', ',') }
     if ($log -match 'ぜんぷありました') { return 'all' }
     if ($log -match '該当データがない') { return 'none' }
@@ -193,10 +199,11 @@ try {
         $code = if ($Original) { $cm.Lines(1, $cm.CountOfLines) } else { Get-CodeBody ([IO.File]::ReadAllText((Join-Path $SrcDir $n))) }
         $code = [regex]::Replace($code, '(?m)^(\s*)MsgBox\b', '$1zz_Test.TestMsgBox')
         $code = [regex]::Replace($code, '(?m)^(\s*)WSH\.Popup\b', '$1zz_Test.TestMsgBox')
+        $code = [regex]::Replace($code, '(?m)^(\s*)shell\.Popup\b', '$1zz_Test.TestMsgBox')
         # メモ帳への出力は、内容をログに残すだけにする（メモ帳は開かない）
         $code = [regex]::Replace($code, '(?m)^(\s*)ShowResultInNotepad (\w+)', '$1zz_Test.TestNotepad $2')
-        # DelDupe からテキストボックスへの書き込みを数える（問題 9）
-        $code = [regex]::Replace($code, '(?m)^(\s*)f_FilterTool\.TextBox1\.Value = buf\s*$', '$1zz_Test.CountTextBoxWrite buf')
+        $code = [regex]::Replace($code, '(?m)^(\s*)f_FilterTool\.DisplayResult resultText\s*$', '$1zz_Test.TestResult resultText')
+        $code = $code.Replace('If f_FilterTool.OpenResultInNotepad Then ShowResultInNotepad resultText', 'If f_FilterTool.OpenResultInNotepad Then zz_Test.TestNotepad resultText')
         # 修正前（-Original）のクリップボード＋SendKeys 方式も、同じくログに残すだけにする
         $code = [regex]::Replace($code, '(?m)^(\s*)myDo\.SetText (\w+)', '$1zz_Test.TestNotepad $2')
         $code = [regex]::Replace($code, '(?m)^(\s*)(myDo\.PutInClipboard|ret = Shell\(|AppActivate|CreateObject\("Wscript\.Shell"\)\.SendKeys).*$', '$1'' (test) $2')
@@ -221,8 +228,10 @@ try {
         if ($case.Select) { $null = $ws.Range($case.Select).Select() } else { $null = $ws.Cells.Item($r + 1, $c).Select() }
 
         foreach ($test in $case.Tests) {
-            $xl.Run("'KoreDeFilter.xlam'!zz_Test.SetText", ($test.In -replace "`n", "`r`n"))
+            $setTextResult = $xl.Run("'KoreDeFilter.xlam'!zz_Test.SetText", ($test.In -replace "`n", "`r`n"))
+            if ($setTextResult -ne 'OK') { throw "フォームの初期化に失敗しました: $setTextResult" }
             $log = $xl.Run("'KoreDeFilter.xlam'!zz_Test.RunCase")
+            if (-not $Original -and $log -match '\[メモ帳\]') { throw '既定の設定でメモ帳への出力が呼ばれました。' }
             $visible = @(); for ($k = 1; $k -lt $n; $k++) { if (-not $ws.Rows.Item($r + $k).Hidden) { $visible += $ws.Cells.Item($r + $k, $c).Text } }
             $xl.Run("'KoreDeFilter.xlam'!zz_Test.ShowAll")
             $outcome = Get-Outcome $log
@@ -237,12 +246,26 @@ try {
         }
     }
 
-    # 問題 9: テキストボックスへの書き込み回数（-Cases 指定時は、textbox-writes を含むときだけ）
-    if (-not $Cases -or $Cases -contains 'textbox-writes') {
+    if (-not $Original -and (-not $Cases -or ($Cases -contains 'notepad-mode' -and $Cases -contains 'range-A1'))) {
+        $ws = $wb.Worksheets.Item('range-A1')
+        $null = $ws.Activate()
+        $null = $ws.Range('A2').Select()
+        $null = $xl.Run("'KoreDeFilter.xlam'!zz_Test.SetText", 'りんご')
+        $xl.Run("'KoreDeFilter.xlam'!zz_Test.SetNotepadMode", $true)
+        $log = $xl.Run("'KoreDeFilter.xlam'!zz_Test.RunCase")
+        $xl.Run("'KoreDeFilter.xlam'!zz_Test.SetNotepadMode", $false)
+        $ok = $log -match '\[結果\]' -and $log -match '\[メモ帳\]'
+        if ($ok) { $pass++ } else { $fail++ }
+        Write-Host ("{0} [notepad-mode] 選択時だけメモ帳にも出力するか" -f $(if ($ok) { 'PASS' } else { 'FAIL' }))
+        if (-not $ok) { Write-Host "       $log" }
+    }
+
+    # 開発版の入力整形はフォームに副作用を与えない。
+    if (-not $Original -and (-not $Cases -or $Cases -contains 'textbox-writes')) {
         $res = $xl.Run("'KoreDeFilter.xlam'!zz_Test.CheckTextBoxWrites")
         $ok = $res -eq 'OK'
         if ($ok) { $pass++ } else { $fail++ }
-        Write-Host ("{0} [textbox-writes] 重複除去の結果を、テキストボックスに 1 回だけ書き込むか" -f $(if ($ok) { 'PASS' } else { 'FAIL' })) -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
+        Write-Host ("{0} [textbox-writes] 入力を整形し、フォームを変更しないか" -f $(if ($ok) { 'PASS' } else { 'FAIL' })) -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
         if (-not $ok) { Write-Host "       $res" }
     }
 
