@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<customUI xmlns="http://schemas.microsoft.com/office/2009/07/customui">
+  <ribbon>
+    <tabs>
+      <tab id="CustomTab" label="KoreDeFilter">
+        <group id="SimpleControls" label="リストから絞り込み">
+          <button id="Button1" imageMso="Filter" size="large"
+                  label="リストで絞り込み"
+                  screentip="リストで絞り込み"
+                  supertip="複数の値を貼り付けて、Excelで選択中の列を絞り込みます。"
+                  onAction="KoreDeFilter_R"/>
+        </group>
+      </tab>
+    </tabs>
+  </ribbon>
+</customUI>
