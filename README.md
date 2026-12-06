@@ -53,10 +53,16 @@ Windowsの機能を利用するアドインです。Excel for the webやMac版Ex
 ## インストール
 
 1. このリポジトリをダウンロードして展開します。GitHubの **Code → Download ZIP**、または `git clone` を利用できます。
-2. 作業中のブックを保存し、Excelを終了します。
-3. `bin` フォルダの [install_KoredeFilter.vbs](bin/install_KoredeFilter.vbs) を実行します。
-4. 確認メッセージでインストールを選びます。
-5. Excelを起動し、リボンの **KoreDeFilter** タブに **リストで絞り込み** ボタンが表示されることを確認します。
+2. 展開した `bin` フォルダの `KoreDeFilter.xlam` を右クリックし、**プロパティ** を開きます。「全般」タブの下部に「許可する」または「ブロックの解除」が表示されている場合は、ファイルを信頼できることを確認してチェックし、**適用 → OK** を押します。表示されない場合は、そのまま次に進みます。
+
+   ![KoreDeFilter.xlamのプロパティで「許可する」を選択](docs/install-unblock.png)
+
+3. 作業中のブックを保存し、Excelを終了します。
+4. `bin` フォルダの [install_KoredeFilter.vbs](bin/install_KoredeFilter.vbs) を実行します。
+5. 確認メッセージでインストールを選びます。
+6. Excelを起動し、リボンの **KoreDeFilter** タブに **リストで絞り込み** ボタンが表示されることを確認します。
+
+   ![Excelのリボンに表示されたKoreDeFilterの「リストで絞り込み」ボタン](docs/install-ribbon.png)
 
 インストーラーと [KoreDeFilter.xlam](bin/KoreDeFilter.xlam) は、同じフォルダに置いてください。インストーラーは次の場所にアドインをコピーし、Excelへ登録します。同名のファイルがある場合は上書きします。
 
@@ -65,6 +71,17 @@ Windowsの機能を利用するアドインです。Excel for the webやMac版Ex
 ```
 
 VBScriptを実行できない環境では、`KoreDeFilter.xlam` を上記のフォルダにコピーし、Excelの「Excelアドイン」の設定からファイルを参照して有効にしてください。マクロの実行可否は、利用環境のセキュリティ設定に従います。
+
+### リボンが表示されない場合
+
+1. 作業中のブックを保存し、Excelをすべて終了します。
+2. エクスプローラーで `%APPDATA%\Microsoft\AddIns` を開きます。
+3. インストール先の `KoreDeFilter.xlam` のプロパティを開き、「許可する」または「ブロックの解除」が表示されていれば、信頼できるファイルであることを確認して解除します。
+4. Excelを起動し、**ファイル → オプション → アドイン** を開きます。
+5. 画面下部の「管理」で **Excel アドイン** を選び、**設定** を押します。
+6. **Koredefilter** にチェックを入れて「OK」を押し、リボンにタブが表示されるか確認します。
+
+インターネットから取得したアドインは、Windowsのダウンロード元情報によりExcelが無効化することがあります。詳しくは [Microsoftの説明](https://learn.microsoft.com/ja-jp/microsoft-365-apps/security/internet-macros-blocked) を参照してください。
 
 ## 使い方
 
